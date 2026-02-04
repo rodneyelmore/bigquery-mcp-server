@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environment": {
+      "value": "dev"
+    },
+    "imageTag": {
+      "value": "latest"
+    },
+    "containerRegistry": {
+      "value": "yourregistry.azurecr.io"
+    },
+    "minReplicas": {
+      "value": 1
+    },
+    "maxReplicas": {
+      "value": 10
+    },
+    "keyVaultName": {
+      "value": "your-keyvault-name"
+    },
+    "gcpProjectId": {
+      "value": "your-gcp-project-id"
+    },
+    "allowedDatasets": {
+      "value": "dataset1,dataset2"
+    },
+    "azureOpenAIEndpoint": {
+      "value": "https://your-openai.openai.azure.com/"
+    },
+    "jwtIssuer": {
+      "value": "https://login.microsoftonline.com/your-tenant-id/v2.0"
+    },
+    "jwtAudience": {
+      "value": "api://your-app-id"
+    },
+    "jwksUri": {
+      "value": "https://login.microsoftonline.com/your-tenant-id/discovery/v2.0/keys"
+    }
+  }
+}

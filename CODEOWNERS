@@ -1,0 +1,16 @@
+* @yourorg/platform-team
+* @yourorg/data-team
+
+# Security-related files
+/SECURITY.md @yourorg/security-team
+/src/api/middleware/ @yourorg/security-team
+/src/services/sqlValidator.ts @yourorg/security-team
+
+# Infrastructure and deployment
+/bicep/ @yourorg/devops-team
+/Dockerfile @yourorg/devops-team
+/.github/workflows/ @yourorg/devops-team
+
+# Core services
+/src/services/ @yourorg/data-team
+/src/mcp/ @yourorg/platform-team

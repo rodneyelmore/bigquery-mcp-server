@@ -1,0 +1,57 @@
+{
+  "manifestVersion": "1.0",
+  "name": "mcp-bigquery-server",
+  "version": "1.0.0",
+  "description": "Production-ready MCP server for BigQuery with natural language query support",
+  "author": "Your Organization",
+  "license": "MIT",
+  "homepage": "https://github.com/yourorg/mcp-bigquery-server",
+  "capabilities": {
+    "tools": [
+      {
+        "name": "ask_bigquery",
+        "description": "Ask natural language questions and get BigQuery results"
+      },
+      {
+        "name": "sql_query",
+        "description": "Execute parameterized BigQuery SQL queries"
+      }
+    ],
+    "resources": [
+      {
+        "uri": "bigquery://schemas/approved",
+        "name": "BigQuery Approved Schemas",
+        "description": "Schemas for all approved BigQuery datasets"
+      }
+    ],
+    "prompts": [
+      {
+        "name": "analyze_data",
+        "description": "Analyze BigQuery data with natural language"
+      }
+    ]
+  },
+  "transports": {
+    "stdio": {
+      "command": "node",
+      "args": ["dist/index.js", "stdio"]
+    },
+    "http": {
+      "url": "https://your-server.azurecontainerapps.io",
+      "headers": {
+        "Authorization": "Bearer {token}"
+      }
+    }
+  },
+  "configuration": {
+    "required": [
+      "GCP_PROJECT_ID",
+      "ALLOWED_DATASETS",
+      "AZURE_OPENAI_ENDPOINT"
+    ],
+    "optional": [
+      "REDIS_URL",
+      "AZURE_KEY_VAULT_URI"
+    ]
+  }
+}

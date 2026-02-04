@@ -1,0 +1,517 @@
+openapi: 3.0.3
+info:
+  title: MCP BigQuery Server API
+  description: |
+    Production-ready API for natural language and SQL queries against BigQuery.
+    
+    Features:
+    - Natural language to SQL translation using Azure OpenAI
+    - Direct parameterized SQL query execution
+    - JSON and CSV output formats
+    - Row-level security and dataset access control
+    - Query caching for performance
+    
+    Authentication: JWT Bearer token (Azure Entra ID compatible)
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@yourorg.com
+  license:
+    name: MIT
+
+servers:
+  - url: https://mcp-bigquery-server.azurecontainerapps.io
+    description: Production
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      description: Check if the service is healthy and BigQuery is accessible
+      security: []
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /readyz:
+    get:
+      summary: Readiness check
+      description: Check if all services are initialized and ready to accept requests
+      security: []
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+        '503':
+          description: Service is not ready
+
+  /api/query:
+    post:
+      summary: Natural language query
+      description: |
+        Ask a question in natural language and get BigQuery results.
+        
+        The question is translated to SQL using Azure OpenAI, validated for safety,
+        and executed against approved BigQuery datasets.
+        
+        Requires 'analyst' or 'admin' role.
+      tags:
+        - Queries
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NLQueryRequest'
+            examples:
+              simple:
+                summary: Simple aggregation
+                value:
+                  question: "What were total sales by region last quarter?"
+                  maxRows: 100
+              withParams:
+                summary: Parameterized query
+                value:
+                  question: "Show customers with revenue above threshold"
+                  params:
+                    threshold: 10000
+                  maxRows: 50
+      responses:
+        '200':
+          description: Query executed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NLQueryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/query.csv:
+    post:
+      summary: Natural language query (CSV output)
+      description: |
+        Same as /api/query but returns results as CSV file.
+        Useful for downloading large result sets or Power BI integration.
+      tags:
+        - Queries
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NLQueryRequest'
+      responses:
+        '200':
+          description: Query executed successfully, CSV returned
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: 'attachment; filename="query-result.csv"'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/sql:
+    post:
+      summary: Direct SQL query
+      description: |
+        Execute a parameterized BigQuery SQL query directly.
+        
+        Only SELECT queries allowed. Parameters use @param_name syntax.
+        
+        Requires 'viewer', 'analyst', or 'admin' role.
+      tags:
+        - Queries
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SQLQueryRequest'
+            examples:
+              simple:
+                summary: Simple select
+                value:
+                  sql: "SELECT * FROM `project.dataset.orders` LIMIT 10"
+              parameterized:
+                summary: With parameters
+                value:
+                  sql: |
+                    SELECT customer_id, SUM(amount) as total
+                    FROM `project.dataset.orders`
+                    WHERE order_date >= @start_date
+                    GROUP BY customer_id
+                    ORDER BY total DESC
+                    LIMIT 10
+                  params:
+                    start_date: "2024-01-01"
+              dryRun:
+                summary: Dry run validation
+                value:
+                  sql: "SELECT * FROM `project.dataset.large_table`"
+                  dryRun: true
+      responses:
+        '200':
+          description: Query executed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SQLQueryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/sql.csv:
+    post:
+      summary: Direct SQL query (CSV output)
+      description: Same as /api/sql but returns results as CSV file
+      tags:
+        - Queries
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SQLQueryRequest'
+      responses:
+        '200':
+          description: Query executed successfully, CSV returned
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token from Azure Entra ID or compatible provider.
+        
+        Required claims:
+        - sub: User/service principal ID
+        - roles or groups: RBAC roles (viewer, analyst, admin)
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, unhealthy]
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          properties:
+            bigquery:
+              type: string
+        error:
+          type: string
+      required:
+        - status
+        - timestamp
+
+    ReadinessResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, not ready]
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          properties:
+            bigquery:
+              type: string
+            schemaCache:
+              type: string
+            queryCache:
+              type: string
+            nl2sql:
+              type: string
+      required:
+        - status
+        - timestamp
+
+    NLQueryRequest:
+      type: object
+      properties:
+        question:
+          type: string
+          description: Natural language question
+          minLength: 1
+          example: "What were total orders and average price by region last quarter?"
+        params:
+          type: object
+          description: Optional parameters for query
+          additionalProperties: true
+          example:
+            threshold: 1000
+        maxRows:
+          type: integer
+          description: Maximum rows to return (capped at server limit)
+          minimum: 1
+          maximum: 100000
+          default: 10000
+        useCache:
+          type: boolean
+          description: Whether to use cached results if available
+          default: true
+      required:
+        - question
+
+    NLQueryResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            sql:
+              type: string
+              description: Generated SQL query
+            explanation:
+              type: string
+              description: Explanation of what the query does
+            datasetId:
+              type: string
+              description: Dataset accessed
+            confidence:
+              type: number
+              format: float
+              minimum: 0
+              maximum: 1
+              description: Confidence score of translation (0-1)
+            rows:
+              type: array
+              items:
+                type: object
+              description: Query result rows
+            schema:
+              $ref: '#/components/schemas/QuerySchema'
+            metadata:
+              $ref: '#/components/schemas/QueryMetadata'
+
+    SQLQueryRequest:
+      type: object
+      properties:
+        sql:
+          type: string
+          description: BigQuery Standard SQL (SELECT only)
+          minLength: 1
+          example: "SELECT * FROM `project.dataset.table` WHERE id = @id LIMIT 10"
+        params:
+          type: object
+          description: Query parameters (use @param_name in SQL)
+          additionalProperties: true
+          example:
+            id: 123
+            start_date: "2024-01-01"
+        maxRows:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          default: 10000
+        useCache:
+          type: boolean
+          default: true
+        dryRun:
+          type: boolean
+          description: Validate query without executing
+          default: false
+      required:
+        - sql
+
+    SQLQueryResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            rows:
+              type: array
+              items:
+                type: object
+            schema:
+              $ref: '#/components/schemas/QuerySchema'
+            metadata:
+              $ref: '#/components/schemas/QueryMetadata'
+            validation:
+              type: object
+              properties:
+                errors:
+                  type: array
+                  items:
+                    type: string
+                warnings:
+                  type: array
+                  items:
+                    type: string
+            dryRun:
+              type: boolean
+
+    QuerySchema:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+                enum: [STRING, INTEGER, FLOAT, BOOLEAN, TIMESTAMP, DATE, TIME, DATETIME, BYTES, RECORD, GEOGRAPHY]
+              mode:
+                type: string
+                enum: [NULLABLE, REQUIRED, REPEATED]
+              description:
+                type: string
+
+    QueryMetadata:
+      type: object
+      properties:
+        rowCount:
+          type: integer
+          description: Number of rows returned
+        bytesProcessed:
+          type: string
+          description: Bytes processed by BigQuery
+        cacheHit:
+          type: boolean
+          description: Whether BigQuery used its cache
+        executionTimeMs:
+          type: integer
+          description: Query execution time in milliseconds
+        fromQueryCache:
+          type: boolean
+          description: Whether result was from application cache
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              path:
+                type: string
+              message:
+                type: string
+      required:
+        - error
+
+  responses:
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Validation failed"
+            details:
+              - path: "body.question"
+                message: "Required"
+
+    Unauthorized:
+      description: Authentication failed or token missing
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Missing or invalid authorization header"
+
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Insufficient permissions"
+            required: ["analyst", "admin"]
+            current: ["viewer"]
+
+    InternalError:
+      description: Server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "Query execution failed"
+
+tags:
+  - name: Health
+    description: Service health and readiness checks
+  - name: Queries
+    description: Natural language and SQL query execution
